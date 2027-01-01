@@ -50,7 +50,7 @@ jobs:
             # terminate fails if the game has already crashed
             xcrun simctl terminate "$device" "$id"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: build/screens
