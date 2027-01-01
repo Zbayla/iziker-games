@@ -9,12 +9,16 @@ if [ -z "$name" ] || [ ! -d "games/$name/Sources" ]; then
   echo "Usage: ./play <Game>"; echo "Games:"; ls games | sed 's/^/  /'; exit 1
 fi
 
-command -v xtool >/dev/null || { echo "xtool is not installed (see README)."; exit 1; }
-if xtool auth status | grep -q "Logged out"; then
-  echo "Sign in to your Apple ID once first:  xtool auth login"; exit 1
-fi
-if ! ioreg -p IOUSB -w0 | grep -qE 'iPhone|iPad'; then
-  echo "No iPhone found. Plug it in with a data cable, unlock it and tap Trust."; exit 1
+case "$(python3 scripts/phone.py)" in
+  ready) ;;
+  blocked)
+    echo "The Mac sees the iPhone but can't talk to it. Unplug it, plug it back in, unlock it, then try again."
+    echo "If that doesn't help, quit your web browser first: it can take over the USB connection."
+    exit 1 ;;
+  *) echo "No iPhone found. Plug it in with a data cable, unlock it and tap Trust."; exit 1 ;;
+esac
+if scripts/xtool auth status | grep -q "Logged out"; then
+  echo "Sign in to your Apple ID once first:  scripts/xtool auth login"; exit 1
 fi
 
 if xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
@@ -48,5 +52,5 @@ else
 fi
 
 echo "▸ Installing on the iPhone"
-xtool install --usb "build/$name.ipa"
+scripts/xtool install --usb "/build/$name.ipa"
 echo "✓ $name is on your iPhone. Tap its icon to play."

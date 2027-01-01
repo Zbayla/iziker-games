@@ -15,8 +15,10 @@ iPhone games in Swift. One command builds a game and installs it on an iPhone co
 **This repo is public, so a snapshot is public too.** Don't put keys or passwords in a game folder.
 
 ## One-time setup
-- **xtool 1.20.1**, the last version that runs on macOS 13. Don't install it with Homebrew, which gives a newer one.
-- `xtool auth login`, then choose Password for a free Apple ID.
+- Colima and Docker (`brew install colima docker`). `scripts/xtool` runs xtool's Linux build in them and passes the
+  iPhone's USB connection through. xtool's Mac build needs macOS 14, and Apple rejects sign-ins from older versions.
+- `scripts/xtool auth login`, then choose Password for a free Apple ID. The sign-in token is kept in the Docker
+  volume `iziker-xtool-login`; the password is not saved.
 - iPhone: plug in, unlock, tap **Trust**. After the first install:
   - Settings > General > VPN & Device Management: trust your Apple ID.
   - Settings > Privacy & Security > Developer Mode: turn on, restart.

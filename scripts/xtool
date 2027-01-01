@@ -1,0 +1,43 @@
+#!/bin/bash
+# Run xtool against the iPhone on this Mac's USB port:  scripts/xtool auth login
+# It runs in Colima's Linux VM, with the Mac's USB service for iPhones (usbmuxd) passed in over SSH.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+image="iziker-xtool:1.27.0"
+docker=(docker --context colima)
+
+if ! colima status >/dev/null 2>&1; then
+  echo "▸ Starting Colima" >&2
+  colima start >/dev/null 2>&1 || { echo "Colima did not start. Run: colima start" >&2; exit 1; }
+fi
+if ! "${docker[@]}" image inspect "$image" >/dev/null 2>&1; then
+  echo "▸ Setting up xtool (first time only)" >&2
+  "${docker[@]}" build -q -t "$image" "$here/xtool-linux" >/dev/null
+fi
+
+tmp="$(mktemp -d)"
+usb="/tmp/iziker-usb-$$"
+colima ssh-config > "$tmp/ssh"
+vm=(ssh -F "$tmp/ssh" -o ControlMaster=no -o ControlPath=none -o LogLevel=ERROR)
+"${vm[@]}" colima "mkdir -p $usb"
+"${vm[@]}" -N -o ExitOnForwardFailure=yes -R "$usb/usbmuxd:/var/run/usbmuxd" colima &
+tunnel=$!
+cleanup() {
+  kill "$tunnel" 2>/dev/null || true
+  "${vm[@]}" colima "rm -f $usb/usbmuxd; rmdir $usb" 2>/dev/null || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+for _ in $(seq 20); do
+  "${vm[@]}" colima "test -S $usb/usbmuxd" && break
+  sleep 0.5
+done
+
+tty=(-i)
+if [ -t 0 ] && [ -t 1 ]; then tty=(-it); fi
+mkdir -p "$here/../build"
+"${docker[@]}" run --rm --init "${tty[@]}" \
+  -v "$usb:/usb" \
+  -v iziker-xtool-login:/root \
+  -v "$(cd "$here/../build" && pwd):/build:ro" \
+  -w / "$image" "$@"
