@@ -1,0 +1,74 @@
+# Runs on every branch push and every pull request into main. main only takes code that passes.
+name: CI
+
+on:
+  push:
+    branches-ignore: [main, 'play/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  games:
+    name: Build games
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scripts parse
+        run: bash -n play && bash -n scripts/build.sh && bash -n scripts/test.sh
+      - name: Rule tests
+        run: scripts/test.sh
+      - name: Build every game for iPhone and simulator
+        run: |
+          shopt -s nullglob
+          for dir in games/*/; do
+            scripts/build.sh "$(basename "$dir")"
+            scripts/build.sh "$(basename "$dir")" simulator
+          done
+      - name: Launch every game in the simulator
+        run: |
+          shopt -s nullglob
+          apps=(build/simulator/*.app)
+          [ ${#apps[@]} -gt 0 ] || exit 0
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          mkdir -p build/screens
+          for app in "${apps[@]}"; do
+            id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+            xcrun simctl install "$device" "$app"
+            xcrun simctl launch "$device" "$id"
+            sleep 8
+            xcrun simctl io "$device" screenshot "build/screens/$(basename "$app" .app).png"
+            # terminate fails if the game has already crashed
+            xcrun simctl terminate "$device" "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screens
+          retention-days: 7
+          if-no-files-found: ignore
+
+  secrets-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

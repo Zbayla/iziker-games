@@ -1,0 +1,32 @@
+# ./play pushes a snapshot to play/<Game>; this compiles it and hands back the app.
+name: Play build
+
+on:
+  push:
+    branches: ['play/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        id: build
+        run: |
+          game="${GITHUB_REF_NAME#play/}"
+          scripts/build.sh "$game"
+          echo "game=$game" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.game }}
+          path: build/*.ipa
+          retention-days: 1
+          if-no-files-found: error

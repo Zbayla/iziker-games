@@ -1,0 +1,52 @@
+#!/bin/bash
+# Build a game and install it on the iPhone plugged in over USB:  ./play Stack
+# Builds on this Mac when Xcode is installed, otherwise on a free GitHub Mac runner.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+name="${1:-}"
+if [ -z "$name" ] || [ ! -d "games/$name/Sources" ]; then
+  echo "Usage: ./play <Game>"; echo "Games:"; ls games | sed 's/^/  /'; exit 1
+fi
+
+command -v xtool >/dev/null || { echo "xtool is not installed (see README)."; exit 1; }
+if xtool auth status | grep -q "Logged out"; then
+  echo "Sign in to your Apple ID once first:  xtool auth login"; exit 1
+fi
+if ! ioreg -p IOUSB -w0 | grep -qE 'iPhone|iPad'; then
+  echo "No iPhone found. Plug it in with a data cable, unlock it and tap Trust."; exit 1
+fi
+
+if xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+  echo "▸ Building $name on this Mac"
+  scripts/build.sh "$name"
+else
+  echo "▸ Building $name on GitHub"
+  # Snapshot the files as they are now, without touching your branch or staging area.
+  index="$(mktemp -d)/index"
+  cp "$(git rev-parse --git-path index)" "$index"
+  GIT_INDEX_FILE="$index" git add -u
+  GIT_INDEX_FILE="$index" git add "games/$name"
+  tree="$(GIT_INDEX_FILE="$index" git write-tree)"
+  commit="$(git commit-tree "$tree" -p HEAD -m "play: $name")"
+  git push -qf origin "$commit:refs/heads/play/$name"
+
+  run=""
+  for _ in $(seq 30); do
+    run="$(gh run list --workflow play.yml --commit "$commit" --json databaseId --jq '.[0].databaseId // empty')"
+    [ -n "$run" ] && break
+    sleep 2
+  done
+  [ -n "$run" ] || { echo "GitHub did not start the build. Check the Actions tab."; exit 1; }
+  if ! gh run watch "$run" --exit-status --interval 5 >/dev/null; then
+    gh run view "$run" --log-failed | grep -E 'error:|Error' || gh run view "$run"
+    exit 1
+  fi
+  mkdir -p build
+  rm -f "build/$name.ipa"
+  gh run download "$run" --name "$name" --dir build
+fi
+
+echo "▸ Installing on the iPhone"
+xtool install --usb "build/$name.ipa"
+echo "✓ $name is on your iPhone. Tap its icon to play."
