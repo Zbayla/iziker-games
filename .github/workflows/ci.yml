@@ -57,6 +57,24 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  live:
+    name: Live games
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Rule tests
+        run: npm test
+      - name: Compile for iPhone and web
+        run: npm run check
+
   secrets-scan:
     name: Secret scan
     runs-on: ubuntu-latest

@@ -34,3 +34,18 @@ games/<Name>/
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch workflow.
+
+## Play on the iPhone without signing in to Apple
+`live/` holds games written in JavaScript (Expo, React Native). They run on the phone while you edit them:
+no cable, Xcode or app signing. The Mac and the iPhone must be on the same Wi-Fi.
+
+```bash
+cd live && npm install && npm start
+```
+
+- **Safari:** open `http://<Mac's IP address>:8081` on the iPhone. No account needed, no vibration.
+- **Expo Go** (free, App Store): runs as a native app, with vibration. Sign in to the same free Expo account in the
+  app and on the Mac (`npx expo login`), then scan the QR code with the iPhone camera.
+
+Expo Go supports one SDK version at a time. If it says the project is incompatible, run
+`npx expo install expo@latest --fix` in `live/`.
